@@ -1,0 +1,400 @@
+Okay I have the following code scripts in a folder called "code"
+
+"main.py"
+from os.path import join
+
+import numpy as np
+from PIL import Image
+import matplotlib.pyplot as plt
+
+import util
+import visual_words
+import visual_recog
+from opts import get_opts
+
+
+def main():
+    opts = get_opts()
+
+    ## Q1.1
+    img_path = join(opts.data_dir, 'kitchen/sun_aasmevtpkslccptd.jpg')
+    img = Image.open(img_path)
+    img = np.array(img).astype(np.float32)/255 #normalize values from 0 to 1
+    filter_responses = visual_words.extract_filter_responses(opts, img)
+    util.display_filter_responses(opts, filter_responses)
+
+    ## Q1.2
+    # n_cpu = util.get_num_CPU()
+    # visual_words.compute_dictionary(opts, n_worker=n_cpu)
+    
+    ## Q1.3
+    # img_path = join(opts.data_dir, 'kitchen/sun_aasmevtpkslccptd.jpg')
+    # img = Image.open(img_path)
+    # img = np.array(img).astype(np.float32)/255
+    # dictionary = np.load(join(opts.out_dir, 'dictionary.npy'))
+    # wordmap = visual_words.get_visual_words(opts, img, dictionary)
+    # util.visualize_wordmap(wordmap)
+
+    ## Q2.1-2.4
+    # n_cpu = util.get_num_CPU()
+    # visual_recog.build_recognition_system(opts, n_worker=n_cpu)
+
+    ## Q2.5
+    # n_cpu = util.get_num_CPU()
+    # conf, accuracy = visual_recog.evaluate_recognition_system(opts, n_worker=n_cpu)
+    
+    # print(conf)
+    # print(accuracy)
+    # np.savetxt(join(opts.out_dir, 'confmat.csv'), conf, fmt='%d', delimiter=',')
+    # np.savetxt(join(opts.out_dir, 'accuracy.txt'), [accuracy], fmt='%g')
+
+
+if __name__ == '__main__':
+    main()
+
+============+
+"visual_words.py"
+import os, multiprocessing
+from os.path import join, isfile
+
+import numpy as np
+from PIL import Image
+import scipy.ndimage
+import skimage.color
+
+
+def extract_filter_responses(opts, img):
+
+    # Extracts the filter responses for the given image.
+    # [input]
+
+    lab_img = skimage.color.rgb2lab(img)
+    H, W, C = lab_img.shape
+    
+    #gaussian
+
+
+    #lap of gaussian
+
+
+    #derivative of gaussian in x direction
+ 
+
+    #derivative of gaussian in y direction
+
+
+
+    # * opts    : options
+    # * img    : numpy.ndarray of shape (H,W) or (H,W,3)
+    # [output]
+    # * filter_responses: numpy.ndarray of shape (H,W,3F)
+
+    filter_responses = np.concatenate([
+        img_gaussian,
+        img_lap,
+        img_dog_x,
+        img_dog_y
+    ], axis=-1)
+
+    filter_scales = opts.filter_scales
+
+    # ----- TODO -----
+    return filter_responses
+    pass
+
+def compute_dictionary_one_image(args):
+    '''
+    Extracts a random subset of filter responses of an image and save it to disk
+    This is a worker function called by compute_dictionary
+
+    Your are free to make your own interface based on how you implement compute_dictionary
+    '''
+
+    # ----- TODO -----
+    pass
+
+def compute_dictionary(opts, n_worker=1):
+    '''
+    Creates the dictionary of visual words by clustering using k-means.
+
+    [input]
+    * opts         : options
+    * n_worker     : number of workers to process in parallel
+    
+    [saved]
+    * dictionary : numpy.ndarray of shape (K,3F)
+    '''
+
+    data_dir = opts.data_dir
+    feat_dir = opts.feat_dir
+    out_dir = opts.out_dir
+    K = opts.K
+
+    train_files = open(join(data_dir, 'train_files.txt')).read().splitlines()
+    # ----- TODO -----
+    pass
+
+    ## example code snippet to save the dictionary
+    # np.save(join(out_dir, 'dictionary.npy'), dictionary)
+
+def get_visual_words(opts, img, dictionary):
+    '''
+    Compute visual words mapping for the given img using the dictionary of visual words.
+
+    [input]
+    * opts    : options
+    * img    : numpy.ndarray of shape (H,W) or (H,W,3)
+    
+    [output]
+    * wordmap: numpy.ndarray of shape (H,W)
+    '''
+    
+    # ----- TODO -----
+    pass
+
+================
+"util.py"
+import numpy as np
+import matplotlib.pyplot as plt
+import multiprocessing
+
+def get_num_CPU():
+    '''
+    Counts the number of CPUs available in the machine.
+    '''
+    return multiprocessing.cpu_count()
+
+def display_filter_responses(opts, response_maps):
+    '''
+    Visualizes the filter response maps.
+
+    [input]
+    * response_maps: a numpy.ndarray of shape (H,W,3F)
+    '''
+    
+    n_scale = len(opts.filter_scales)
+    plt.figure(1)
+    
+    for i in range(n_scale*4):
+        plt.subplot(n_scale, 4, i+1)
+        resp = response_maps[:, :, i*3:i*3 + 3]
+        resp_min = resp.min(axis=(0,1), keepdims=True)
+        resp_max = resp.max(axis=(0,1), keepdims=True)
+        resp = (resp - resp_min)/(resp_max - resp_min)
+        plt.imshow(resp)
+        plt.axis("off")
+
+    plt.subplots_adjust(left=0.05,right=0.95,top=0.95,bottom=0.05,wspace=0.05,hspace=0.05)
+    plt.show()
+
+def visualize_wordmap(wordmap, out_path=None):
+    plt.figure(2)
+    plt.axis('equal')
+    plt.axis('off')
+    plt.imshow(wordmap)
+    plt.show()
+    if out_path:
+        plt.savefig(out_path, pad_inches=0)
+=================
+"visual_recog.py'
+import os, math, multiprocessing
+from os.path import join
+from copy import copy
+
+import numpy as np
+from PIL import Image
+
+import visual_words
+
+
+def get_feature_from_wordmap(opts, wordmap):
+    '''
+    Compute histogram of visual words.
+
+    [input]
+    * opts      : options
+    * wordmap   : numpy.ndarray of shape (H,W)
+
+    [output]
+    * hist: numpy.ndarray of shape (K)
+    '''
+
+    K = opts.K
+    # ----- TODO -----
+    pass
+
+def get_feature_from_wordmap_SPM(opts, wordmap):
+    '''
+    Compute histogram of visual words using spatial pyramid matching.
+
+    [input]
+    * opts      : options
+    * wordmap   : numpy.ndarray of shape (H,W)
+
+    [output]
+    * hist_all: numpy.ndarray of shape (K*(4^L-1)/3)
+    '''
+        
+    K = opts.K
+    L = opts.L
+    # ----- TODO -----
+    pass
+    
+def get_image_feature(opts, img_path, dictionary):
+    '''
+    Extracts the spatial pyramid matching feature.
+
+    [input]
+    * opts      : options
+    * img_path  : path of image file to read
+    * dictionary: numpy.ndarray of shape (K, 3F)
+
+
+    [output]
+    * feature: numpy.ndarray of shape (K)
+    '''
+
+    # ----- TODO -----
+    pass
+
+def build_recognition_system(opts, n_worker=1):
+    '''
+    Creates a trained recognition system by generating training features from all training images.
+
+    [input]
+    * opts        : options
+    * n_worker  : number of workers to process in parallel
+
+    [saved]
+    * features: numpy.ndarray of shape (N,M)
+    * labels: numpy.ndarray of shape (N)
+    * dictionary: numpy.ndarray of shape (K,3F)
+    * SPM_layer_num: number of spatial pyramid layers
+    '''
+
+    data_dir = opts.data_dir
+    out_dir = opts.out_dir
+    SPM_layer_num = opts.L
+
+    train_files = open(join(data_dir, 'train_files.txt')).read().splitlines()
+    train_labels = np.loadtxt(join(data_dir, 'train_labels.txt'), np.int32)
+    dictionary = np.load(join(out_dir, 'dictionary.npy'))
+
+    # ----- TODO -----
+    pass
+
+    ## example code snippet to save the learned system
+    # np.savez_compressed(join(out_dir, 'trained_system.npz'),
+    #     features=features,
+    #     labels=train_labels,
+    #     dictionary=dictionary,
+    #     SPM_layer_num=SPM_layer_num,
+    # )
+
+def distance_to_set(word_hist, histograms):
+    '''
+    Compute similarity between a histogram of visual words with all training image histograms.
+
+    [input]
+    * word_hist: numpy.ndarray of shape (K)
+    * histograms: numpy.ndarray of shape (N,K)
+
+    [output]
+    * hist_dist: numpy.ndarray of shape (N)
+    '''
+
+    # ----- TODO -----
+    pass    
+    
+def evaluate_recognition_system(opts, n_worker=1):
+    '''
+    Evaluates the recognition system for all test images and returns the confusion matrix.
+
+    [input]
+    * opts        : options
+    * n_worker  : number of workers to process in parallel
+
+    [output]
+    * conf: numpy.ndarray of shape (8,8)
+    * accuracy: accuracy of the evaluated system
+    '''
+
+    data_dir = opts.data_dir
+    out_dir = opts.out_dir
+
+    trained_system = np.load(join(out_dir, 'trained_system.npz'))
+    dictionary = trained_system['dictionary']
+
+    # using the stored options in the trained system instead of opts.py
+    test_opts = copy(opts)
+    test_opts.K = dictionary.shape[0]
+    test_opts.L = trained_system['SPM_layer_num']
+
+    test_files = open(join(data_dir, 'test_files.txt')).read().splitlines()
+    test_labels = np.loadtxt(join(data_dir, 'test_labels.txt'), np.int32)
+
+    # ----- TODO -----
+    pass
+
+==================
+==================
+For all future questions, refer to the code above.
+
+Assignment question:
+You will be working with a subset of the SUN database2 . The data set contains 1600 images from various
+scene categories like “aquarium, “desert” and “kitchen”. And to build a recognition system, you will:
+• take responses of a filter bank on images and build a dictionary of visual words, and then
+• learn a model for images based on the bag of words (with spatial pyramid matching [4]), and use
+nearest-neighbor to predict scene classes in a test set.
+In terms of number of lines of code, this assignment is fairly small. However, it may take a few hours to
+finish running the baseline system, so make sure you start early so that you have time to debug things. Also,
+try each component on a subset of the data set first before putting everything together. We provide
+you with a number of functions and scripts in the hopes of alleviating some tedious or error-prone sections
+of the implementation. You can find a list of files provided in Section 4. Though not necessary, you are
+recommended to implement a multi-processing3 version to make use of multiple CPU cores to speed up the
+code. Functions with n worker as input can benefit greatly from parallel processing. This homework was
+tested with Anaconda 2019.10 (Python 3.7).
+Hyperparameters We provide you with a basic set of hyperparameters, which might not be optimal.
+You will be asked in Q3.1 to tune the system you built and we suggest you to keep the defaults before you
+get to Q3.1. All hyperparameters can be found in a single configuration file opts.py.
+
+1Representing the World with Visual Words
+1.1Extracting Filter Responses
+We want to run a filter bank on an image by convolving each filter in the bank with the image and
+concatenating all the responses into a vector for each pixel. In our case, we will be using 4 types of
+filters of multiple scales (opts.filter scales). The filters are: (1) Gaussian, (2) Laplacian of Gaus-
+sian, (3) derivative of Gaussian in the x direction, and (4) derivative of Gaussian in the y direction. The
+convolution function scipy.ndimage.convolve() can be used with user-defined filters, but the functions
+scipy.ndimage.gaussian filter() and scipy.ndimage.gaussian laplace() may be useful here for im-
+proved efficiency. Note that by default scipy.ndimage applies filters to all dimensions including channels.
+Therefore you might want to filter each channel separately.
+
+Figure 4: An input image and filter responses for all of the filters in the filter bank. (a) The input image (b)
+The filter responses in Lab colorization, corresponding to the filters in Fig 3
+Q1.1.1 (5 points): What properties do each of the filter functions pick up? (See Fig 3) Try to group the
+filters into broad categories (e.g. all the Gaussians). Why do we need multiple scales of filter responses?
+Answer in your write-up.
+Q1.1.2 (10 points): For the code, loop through the filters and the scales to extract responses. Since color
+images have 3 channels, you are going to have a total of 3F filter responses per pixel if the filter bank is of
+size F . Note that in the given dataset, there are some gray-scale images. For those gray-scale images, you
+can simply duplicate them into three channels. Then output the result as a 3F channel image. Complete
+the function
+visual words.extract filter responses(opts, img)
+and return the responses as filter responses. We have provided you with template code, with detailed
+instructions commented inside.
+Remember to check the input argument image to make sure it is a floating point type with range [0, 1],
+and convert it if necessary. Be sure to check the number of input image channels and convert it to 3-
+channel if it is not. Before applying the filters, use the function skimage.color.rgb2lab() to convert your
+image into the Lab color space, which is designed to more effectively quantify color differences with respect
+to human perception. (See here for more information.) If the input image is an M × N × 3 matrix, then
+4filter responses should be a matrix of size M × N × 3F . Make sure your convolution function call handles
+image padding along the edges sensibly.
+Apply all 4 filters with at least 3 scales on aquarium/sun aztvjgubyrgvirup.jpg, and visualize the re-
+sponses as an image collage as shown in Fig 4. The included helper function util.display filter responses
+(which expects a list of filter responses with those of the Lab channels grouped together with shape M ×N ×3)
+can help you to create the collage. Submit the collage of images in your write-up.
+
+===============
+============
+=============+
+How do I go about approaching and solving Q1, 1.1.1 and 1.1.2? Guide me in a way so you dont tell me the answer directly but I learn the concepts along the way.
